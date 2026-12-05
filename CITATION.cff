@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the AgentRCA repository and the accompanying paper."
+title: "AgentRCA: Uncertainty-Aware Agentic AI for Early Root Cause Identification in Distributed Microservices"
+type: software
+authors:
+  - given-names: Ümit
+    family-names: Demirbaga
+    affiliation: Ankara University
+license: MIT
+keywords:
+  - agentic AI
+  - root cause analysis
+  - microservices
+  - multimodal telemetry
+  - AIOps
