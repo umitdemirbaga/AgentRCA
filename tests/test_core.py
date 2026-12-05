@@ -187,23 +187,27 @@ class VerificationTests(unittest.TestCase):
             }
         )
         verify = scope["run_llm_verification"]
-        for action, selection, expected in [
-            ("KEEP", "a", "SUCCESS"),
-            ("SWITCH", "b", "SUCCESS"),
-            ("SWITCH", "outside", "INVALID_RESPONSE"),
-            ("KEEP", "b", "INVALID_RESPONSE"),
-            ("ABSTAIN", None, "SUCCESS"),
+        # The retrieval verifier derives KEEP/SWITCH locally from the selection.
+        for selection, action, expected in [
+            ("a", "KEEP", "SUCCESS"),
+            ("b", "SWITCH", "SUCCESS"),
+            ("outside", "SWITCH", "INVALID_RESPONSE"),
+            (None, "ABSTAIN", "SUCCESS"),
+            (" B ", "SWITCH", "SUCCESS"),
         ]:
-            with self.subTest(action=action, selection=selection):
-                session.response = {"action": action, "selected_service": selection,
+            with self.subTest(selection=selection):
+                session.response = {"selected_service": selection,
                                     "reason": "Synthetic response"}
-                self.assertEqual(verify("INC-001")["Status"], expected)
+                result = verify("INC-001")
+                self.assertEqual(result["Status"], expected)
+                self.assertEqual(result["Action"], action)
+
 
 
 class NotebookTests(unittest.TestCase):
     def test_clean_and_compilable_cells(self):
-        notebooks = sorted(ROOT.glob("0[1-5]_*.ipynb"))
-        self.assertEqual(len(notebooks), 5)
+        notebooks = sorted(ROOT.glob("0[1-6]_*.ipynb"))
+        self.assertEqual(len(notebooks), 6)
         for path in notebooks:
             data = json.loads(path.read_text(encoding="utf-8"))
             for cell in data["cells"]:
