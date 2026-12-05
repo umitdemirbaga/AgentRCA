@@ -5,7 +5,9 @@
 AgentRCA evaluates a bounded, sequential root cause analysis (RCA) policy on recorded microservice telemetry. The controller starts with statistical metric rankings, requests distributed trace or log evidence when the selected policy permits it, and stops at one of four post-injection checkpoints (30, 60, 120 or 180 seconds). Modality-specific logistic regression rankers and stopping thresholds are calibrated on grouped training folds. An optional retrieval-assisted local LLM verifier is evaluated separately.
 
 Authors: 
+
 Efekan Celik, Department of Software Engineering, Ankara University, Türkiye.
+
 Umit Demirbaga, Department of Software Engineering, Ankara University, Türkiye.
 
 ## Dataset
