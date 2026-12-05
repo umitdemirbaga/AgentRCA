@@ -2,7 +2,7 @@
 
 **Uncertainty-Aware Agentic AI for Early Root Cause Identification in Distributed Microservices**
 
-AgentRCA evaluates a bounded, sequential root cause analysis (RCA) policy on recorded microservice telemetry. The controller starts with statistical metric rankings, requests distributed trace or log evidence when the selected policy permits it, and stops at one of four post-injection checkpoints (30, 60, 120 or 180 seconds). Modality-specific logistic regression rankers and stopping thresholds are calibrated on grouped training folds. An optional local LLM verifier is evaluated separately.
+AgentRCA evaluates a bounded, sequential root cause analysis (RCA) policy on recorded microservice telemetry. The controller starts with statistical metric rankings, requests distributed trace or log evidence when the selected policy permits it, and stops at one of four post-injection checkpoints (30, 60, 120 or 180 seconds). Modality-specific logistic regression rankers and stopping thresholds are calibrated on grouped training folds. An optional retrieval-assisted local LLM verifier is evaluated separately.
 
 Author: Ümit Demirbaga, Department of Software Engineering, Ankara University, Türkiye.
 
@@ -36,27 +36,30 @@ Open the notebooks from the repository root, select the AgentRCA kernel, and run
 
 | Notebook | Purpose |
 | --- | --- |
-| [01_Data_Preparation.ipynb](01_Data_Preparation.ipynb) | Download RE2-OB, calculate resistant metric anomaly scores, and evaluate the fixed-horizon baseline. |
+| [01_Data_Preparation.ipynb](01_Data_Preparation.ipynb) | Download RE2-OB, calculate robust metric anomaly scores, and evaluate the fixed-horizon baseline. |
 | [02_Adaptive_RCA_Controller.ipynb](02_Adaptive_RCA_Controller.ipynb) | Construct three scenario-grouped folds and calibrate the adaptive metrics-only baseline. |
 | [03_Multimodal_Evidence_Tools.ipynb](03_Multimodal_Evidence_Tools.ipynb) | Calculate service-level log distribution/rate deviations and completed-span latency/rate evidence. |
 | [04_Multimodal_RCA_Evaluation.ipynb](04_Multimodal_RCA_Evaluation.ipynb) | Evaluate modality ablations, nested policy calibration, held-out AgentRCA decisions, matched checkpoints and tool invocation counts. |
-| [05_LLM_Agent_Verification.ipynb](05_LLM_Agent_Verification.ipynb) | Optionally verify deadline predictions using a local model and evaluate the effect on accuracy and inference latency. |
+| [05_LLM_Agent_Verification.ipynb](05_LLM_Agent_Verification.ipynb) | Retrieve similar training incidents, verify deadline predictions with a local LLM, and apply evidence-gated acceptance. |
+| [06_Visualisation.ipynb](06_Visualisation.ipynb) | Generate the experimental figures from the saved baseline and retrieval-assisted results. |
 
-The notebooks create `data/raw/` (download cache), `data/processed/` (case index, partitions and evidence tables) and `results/` (evaluation tables) automatically. Key outputs include `temporal_baseline.parquet`, `multimodal_fusion_comparison.parquet`, `agentrca_calibration.parquet`, `agentrca_comparison.parquet`, `matched_checkpoint_comparison.parquet`, `tool_invocation_efficiency.parquet` and, if notebook 05 is run, `final_system_comparison.parquet`. Figures are not required to run the experiments.
+The notebooks create `data/raw/` (download cache), `data/processed/` (case index, partitions and evidence tables) and `results/` (evaluation tables) automatically. Key outputs include `temporal_baseline.parquet`, `multimodal_fusion_comparison.parquet`, `agentrca_calibration.parquet`, `agentrca_comparison.parquet`, `matched_checkpoint_comparison.parquet`, `tool_invocation_efficiency.parquet` and, if notebook 05 is run, `results/llm_retrieval/final_system_comparison.parquet`. Notebook 06 exports four experimental figures to `figures/` in SVG, PDF and PNG formats. For the full paper workflow, run notebooks 01–06 in order; notebook 06 expects the results of notebook 05.
 
 ## Optional LLM experiment
 
 Install [Ollama](https://ollama.com), start its local server (if not already running) and obtain the model:
 
 ```bash
-ollama pull qwen3:4b-instruct
+ollama pull qwen3:8b
 ```
 
-Notebook 05 uses `http://localhost:11434` by default; set the `OLLAMA_URL` environment variable to change the endpoint. The paper used the Q4_K_M model on CPU, temperature 0, seed 42, context length 4096 and at most 160 generated tokens. The model's tag can change; check its quantisation and digest locally before comparing runs. Inference times depend on hardware and model-loading state.
+Notebook 05 uses `http://localhost:11434` by default; set the `OLLAMA_URL` environment variable to change the endpoint. The reported experiment used Qwen3 8B in non-thinking mode on CPU (four threads), temperature 0, seed 42, context length 8,192 and at most 220 generated tokens. Check the model digest and quantisation locally before comparing runs. Inference times depend on hardware and model-loading state.
 
-Only 180-second metric-deadline cases are sent to the verifier, with the three leading metric candidates and compact evidence summaries. It accepts KEEP, SWITCH or ABSTAIN and retains the original prediction for invalid responses or abstention. The primary AgentRCA policy does not depend on the LLM.
+Only incidents reaching the 180-second metric deadline are verified. Candidates are the union of the top three statistical metric, metrics-plus-traces and full multimodal rankings and observable root causes retrieved from historical cases. Up to five distinct scenario groups are retrieved from the corresponding outer training fold, using modality-specific distances over metric histories and deadline log/trace evidence. Scaling and imputation are based on training data. The prompt contains historical diagnoses and observed evidence, but neither the test labels nor the controller decision as an explicit input.
 
-Successful and unsuccessful attempts are recorded incrementally. The run manifest protects against reusing results from a different model digest, prompt, candidate set or incident order. To repeat the measured LLM experiment, archive or remove the existing `llm_verification_results.parquet` and `llm_verification_manifest.json` in `results/` before rerunning notebook 05. Use a fresh model session when measuring initial model-loading overhead.
+The model selects a candidate service or abstains. A change is accepted only when the selected candidate is supported by an unambiguous historical plurality of at least two groups or is ranked first by both learned fusion rankers with observed log and trace evidence. An invalid, abstaining or unsupported proposal retains the original prediction. The primary AgentRCA policy does not depend on the LLM.
+
+Results and retrieval audits are written to `results/llm_retrieval/`. The manifest protects against reusing results from a different model digest, prompt, candidate set or incident order. To repeat the measured LLM experiment, archive the existing `llm_verification_results.parquet` and `llm_verification_manifest.json` from that directory before rerunning notebook 05. A fresh model session is needed when measuring initial model-loading overhead.
 
 ## Reported results
 
@@ -67,16 +70,16 @@ These are the results reported in the accompanying paper, not hard-coded evaluat
 | Fixed metrics (180 s) | 92.22 | 180.00 | 90 |
 | Adaptive metrics-only | 88.89 | 102.67 | — |
 | AgentRCA | 84.44 | 65.33 | 297 |
-| AgentRCA + LLM | 81.11 | 65.33 | 329 |
+| AgentRCA + LLM | 86.67 | 65.33 | 329 |
 
-AgentRCA's 297 calls are 72.50% fewer than continuous multimodal analysis (1,080 calls) and 38.89% fewer than multimodal acquisition at matched stopping points (486 calls). The optional verifier was used for 16 of 90 incidents, with an amortised inference overhead of 4.81 seconds per incident. At matched observation checkpoints, AgentRCA and statistical metrics produced the same top-1 predictions.
+AgentRCA's 297 calls are 72.50% fewer than continuous multimodal analysis (1,080 calls) and 38.89% fewer than multimodal acquisition at matched stopping points (486 calls). The optional verifier was used for 16 of 90 incidents. Deadline-case Hit@1 increased from 81.25% (13/16) to 93.75% (15/16), correcting two predictions without degrading any correct prediction. Historical retrieval alone and ungated LLM proposals (with fallback) each achieved 87.50% (14/16). Mean LLM inference latency per invocation was 123.70 s, yielding an amortised overhead of 21.99 s across all 90 incidents and a combined observation-plus-inference interval of 87.33 s. At matched stopping checkpoints, AgentRCA and statistical metrics produced the same top-1 predictions. The verifier was developed exploratorily on this benchmark; the observed improvement requires independent validation.
 
 ## Reproducibility
 
 - All repetitions of a service–fault scenario remain in the same outer fold; seed 42 is used for the three stratified grouped folds. Fusion rankers and policy parameters are fitted on training data; inner grouped validation provides calibration rankings.
 - The replay assumes known injection times. Tool-call counts are logical acquisition requests, not physical retrievals or measured end-to-end latency. Evidence is precomputed offline.
 - `RCAEVAL_REVISION` defaults to `main`, as in the supplied experiments. To use an immutable benchmark revision, set it to a commit identifier before starting Jupyter and use a fresh data/cache directory. The exact original dataset revision and dependency lockfile were not recorded in the supplied notebooks.
-- Notebook 03 defaults to the basic log normalisation corresponding to the earlier reported evidence summaries. The archived notebook also contains an identifier-masking refinement with different log JSD summaries; set `AGENTRCA_LOG_NORMALISATION=identifiers` before launching Jupyter to evaluate that alternative. It is not interchangeable with the default. Rerun notebooks 03–05 after changing the normalisation. The selected mode is recorded in `data/processed/log_normalisation.json`.
+- Notebook 03 defaults to the basic log normalisation corresponding to the earlier reported evidence summaries. The archived notebook also contains an identifier-masking refinement with different log JSD summaries; set `AGENTRCA_LOG_NORMALISATION=identifiers` before launching Jupyter to evaluate that alternative. It is not interchangeable with the default. Rerun notebooks 03–06 after changing the normalisation. The selected mode is recorded in `data/processed/log_normalisation.json`.
 - Trace batch extraction excludes monitoring-related operations (telemetry exports and health checks); the sample inspection shows both unfiltered and filtered evidence.
 - For a new experiment, use a clean working directory or archive generated tables first. Record the dataset revision, installed dependency versions, model digest and hardware. The original paper results are a reference for comparison; reruns may vary with dependency versions, dataset revisions and LLM inference.
 - Basic smoke tests can be run with `python -m unittest discover -s tests -v`. They use synthetic inputs and do not download data or invoke Ollama.
